@@ -291,6 +291,7 @@ body {
 
 .cf-band {
   background-color: #fff;
+  background-image: radial-gradient(640px 240px at 10% 0%, rgba(34, 211, 238, 0.1), transparent 70%);
   border-bottom: 1px solid var(--cf-line);
 }
 

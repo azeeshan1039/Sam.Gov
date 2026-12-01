@@ -24,7 +24,7 @@ async function authenticate(page: Page, currentUser = manager) {
   await page.route("**/api/backend/opportunities/stale", (route) => route.fulfill({ json: { bids: [] } }));
 }
 
-test("@critical page headers use a solid background and the shared sans-serif font", async ({ page, browserName }, testInfo) => {
+test("@critical page headers use one blue tint without a grid and the shared sans-serif font", async ({ page, browserName }, testInfo) => {
   test.setTimeout(120_000);
   const longTitle = "Replacement drive assembly for industrial equipment and onsite integration " + "QA".repeat(45);
   const notice = { id: "NOTICE-VISUAL", solicitationNumber: "QA-VISUAL", title: longTitle, description: "Test procurement" };
@@ -63,7 +63,7 @@ test("@critical page headers use a solid background and the shared sans-serif fo
   const checkHeader = async (path: string, tab = page) => {
     await tab.goto(path, { waitUntil: "domcontentloaded" });
     const band = tab.locator(".cf-band");
-    await expect(band).toHaveCSS("background-image", "none");
+    await expect(band).toHaveCSS("background-image", /^radial-gradient\((?!.*gradient\()/);
     await expect(band).toHaveCSS("background-color", "rgb(255, 255, 255)");
     await expect(band.getByRole("heading", { level: 1 })).toHaveCSS("font-family", geist);
     await expect(tab.locator("body")).toHaveCSS("font-family", geist);
