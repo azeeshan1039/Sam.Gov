@@ -24,6 +24,86 @@ async function authenticate(page: Page, currentUser = manager) {
   await page.route("**/api/backend/opportunities/stale", (route) => route.fulfill({ json: { bids: [] } }));
 }
 
+test("@critical page headers use a solid background and the shared sans-serif font", async ({ page, browserName }, testInfo) => {
+  test.setTimeout(120_000);
+  const longTitle = "Replacement drive assembly for industrial equipment and onsite integration " + "QA".repeat(45);
+  const notice = { id: "NOTICE-VISUAL", solicitationNumber: "QA-VISUAL", title: longTitle, description: "Test procurement" };
+  await page.context().route("**/api/**", (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/api/sam-gov") return route.fulfill({ json: catalog });
+    if (path === "/api/backend/auth/team") return route.fulfill({ json: {
+      slots_remaining: 2, max_team_members: 5, default_active_bid_limit: 15,
+      company_monthly_goal: 50, members: [], pending_invites: [],
+    } });
+    if (path === "/api/backend/pipeline/agent-bid-data") return route.fulfill({ json: {
+      date_from: "2026-11-01", date_to: "2026-11-30",
+    } });
+    if (path === "/api/backend/emails/deliverability-settings") return route.fulfill({ json: { rules: [] } });
+    if (path === "/api/backend/emails/bids/96/threads") return route.fulfill({ json: {
+      bid: { solicitation_number: notice.solicitationNumber }, current_user_id: manager.id,
+      account: null, threads: [], outbox: [], vendors: [],
+    } });
+    if (path === "/api/sam-gov/sessions") return route.fulfill({ json: { sessions: [
+      { id: 42, opportunity_id: notice.id, opportunity_title: longTitle, target_price: 15000,
+        status: "active", created_at: "2026-11-01T12:00:00Z", supplier_count: 0 },
+    ] } });
+    if (path === "/api/sam-gov/negotiate/42") return route.fulfill({ json: {
+      id: 42, opportunity_id: notice.id, status: "active", suppliers: [],
+    } });
+    if (path.startsWith("/api/sam-gov/opportunity/")) return route.fulfill({ json: notice });
+    if (path === "/api/backend/pipeline/bids/96") return route.fulfill({ json: {
+      bid: { id: 96, bid_id: notice.id, title: longTitle, solicitation_number: notice.solicitationNumber,
+        portal: "SAM.GOV", external_notice_id: notice.id, internal_status: "Finding Supplier" },
+    } });
+    return route.fulfill({ json: {} });
+  });
+  await authenticate(page);
+
+  const geist = /^"?Geist"?,/;
+  const checkHeader = async (path: string, tab = page) => {
+    await tab.goto(path, { waitUntil: "domcontentloaded" });
+    const band = tab.locator(".cf-band");
+    await expect(band).toHaveCSS("background-image", "none");
+    await expect(band).toHaveCSS("background-color", "rgb(255, 255, 255)");
+    await expect(band.getByRole("heading", { level: 1 })).toHaveCSS("font-family", geist);
+    await expect(tab.locator("body")).toHaveCSS("font-family", geist);
+    await expect.poll(() => tab.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+  };
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await checkHeader("/");
+  await expect(page.locator(".cf-band .cf-eyebrow")).toHaveCSS("font-family", geist);
+  await expect(page.locator(".highcharts-axis-labels text").first()).toHaveCSS("font-family", geist);
+  if (browserName === "chromium") {
+    await page.screenshot({ path: testInfo.outputPath("manager-desktop.png") });
+    for (const path of ["/award-tracking", "/agent-bid-data", "/negotiations", "/bid-history", "/settings"]) {
+      await checkHeader(path);
+    }
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await checkHeader("/team");
+  await expect(page.getByLabel("Active-bid limit", { exact: true })).toHaveValue("15");
+  await checkHeader("/opportunities");
+  const search = page.getByRole("button", { name: "Search", exact: true });
+  await expect(search).toBeVisible();
+  await search.focus();
+  await expect(search).toBeFocused();
+  if (browserName === "chromium") {
+    await checkHeader("/sam-gov/NOTICE-VISUAL");
+    await checkHeader("/bids/96");
+    await page.screenshot({ path: testInfo.outputPath("bid-mobile.png") });
+    const agentPage = await page.context().newPage();
+    await agentPage.setViewportSize({ width: 1440, height: 900 });
+    await authenticate(agentPage, { ...manager, full_name: "QA Agent", id: 2, role: "agent" });
+    await checkHeader("/", agentPage);
+    await expect(agentPage.getByRole("heading", { level: 1 })).toContainText("QA");
+    await checkHeader("/my-bids", agentPage);
+    await checkHeader("/sam-gov/NOTICE-VISUAL/bid-summary", agentPage);
+    await checkHeader("/sam-gov/NOTICE-VISUAL/quotenegotiation", agentPage);
+    await agentPage.close();
+  }
+});
+
 test("an assigned agent can find attachments and start the original solicitation analysis", async ({ page }) => {
   test.setTimeout(75_000);
   const owner = { ...manager, id: 2, role: "agent" };

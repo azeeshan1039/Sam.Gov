@@ -28,6 +28,7 @@ interface TeamMember {
 interface TeamOverviewResponse {
   slots_remaining: number;
   max_team_members: number;
+  default_active_bid_limit?: number;
   company_monthly_goal: number;
   members: TeamMember[];
   pending_invites: Array<{ id: number; email: string; full_name?: string | null; role: Role }>;
@@ -46,7 +47,8 @@ export default function TeamPage() {
   const [savingId, setSavingId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [invite, setInvite] = useState({ full_name: '', email: '', role: 'agent' as Role, employment_start_date: '', active_bid_limit: '5', dollar_ceiling: '100000' });
+  const [invite, setInvite] = useState({ full_name: '', email: '', role: 'agent' as Role, employment_start_date: '', active_bid_limit: null as string | null, dollar_ceiling: '100000' });
+  const defaultActiveBidLimit = team.default_active_bid_limit ?? 15;
 
   useEffect(() => {
     const current = getStoredUser();
@@ -88,14 +90,23 @@ export default function TeamPage() {
     const response = await fetch('/api/backend/auth/team', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ full_name: invite.full_name.trim(), emails: [invite.email.trim()], role: invite.role, employment_start_date: invite.employment_start_date || null, active_bid_limit: Number(invite.active_bid_limit), dollar_ceiling: Number(invite.dollar_ceiling) }),
+      body: JSON.stringify({
+        full_name: invite.full_name.trim(),
+        emails: [invite.email.trim()],
+        role: invite.role,
+        employment_start_date: invite.employment_start_date || null,
+        active_bid_limit: invite.role === 'agent' && invite.active_bid_limit
+          ? Number(invite.active_bid_limit)
+          : undefined,
+        dollar_ceiling: Number(invite.dollar_ceiling),
+      }),
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok || data.errors?.length) {
       setError(data.error || data.errors?.[0]?.error || 'Could not send invite');
       return;
     }
-    setInvite((current) => ({ ...current, full_name: '', email: '' }));
+    setInvite((current) => ({ ...current, full_name: '', email: '', active_bid_limit: null }));
     setNotice('Invitation created.');
     await loadTeam();
   };
@@ -144,7 +155,7 @@ export default function TeamPage() {
           <div className="cf-flt" style={{ flex: "2 1 220px" }}><Label htmlFor="invite-email">Email</Label><Input id="invite-email" className="cf-input" type="email" value={invite.email} onChange={(e) => setInvite({ ...invite, email: e.target.value })} placeholder="teammate@company.com" /></div>
           <div className="cf-flt" style={{ flex: "1 1 120px" }}><Label htmlFor="invite-role">Role</Label><select id="invite-role" className="cf-select" value={invite.role} onChange={(e) => setInvite({ ...invite, role: e.target.value as Role })}><option value="agent">Agent</option><option value="admin">Admin</option></select></div>
           <div className="cf-flt" style={{ flex: "1 1 140px" }}><Label htmlFor="invite-start-date">Start date</Label><Input id="invite-start-date" className="cf-date" type="date" value={invite.employment_start_date} onChange={(e) => setInvite({ ...invite, employment_start_date: e.target.value })} /></div>
-          <div className="cf-flt" style={{ flex: "1 1 120px" }}><Label htmlFor="invite-active-bid-limit">Active-bid limit</Label><Input id="invite-active-bid-limit" className="cf-input" type="number" min="0" value={invite.active_bid_limit} onChange={(e) => setInvite({ ...invite, active_bid_limit: e.target.value })} disabled={invite.role === 'admin'} /></div>
+          <div className="cf-flt" style={{ flex: "1 1 120px" }}><Label htmlFor="invite-active-bid-limit">Active-bid limit</Label><Input id="invite-active-bid-limit" className="cf-input" type="number" min="0" value={invite.active_bid_limit ?? defaultActiveBidLimit} onChange={(e) => setInvite({ ...invite, active_bid_limit: e.target.value })} disabled={invite.role === 'admin'} /></div>
           <div className="cf-flt" style={{ flex: "1 1 140px" }}><Label htmlFor="invite-dollar-ceiling">Dollar ceiling</Label><Input id="invite-dollar-ceiling" className="cf-input" type="number" min="0" value={invite.dollar_ceiling} onChange={(e) => setInvite({ ...invite, dollar_ceiling: e.target.value })} disabled={invite.role === 'admin'} /></div>
           <button type="button" className="cf-btn cf-btn-primary" onClick={sendInvite} disabled={!invite.full_name.trim() || !invite.email.trim() || (invite.role === 'agent' && team.slots_remaining < 1)}><UserPlus size={16} />Send invite</button>
         </div>

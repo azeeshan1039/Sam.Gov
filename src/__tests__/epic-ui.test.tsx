@@ -266,6 +266,7 @@ describe("KAN-20 through KAN-23 roster controls", () => {
     const team = {
       slots_remaining: 3,
       max_team_members: 5,
+      default_active_bid_limit: 17,
       company_monthly_goal: 50,
       members: [],
       pending_invites: [],
@@ -281,6 +282,7 @@ describe("KAN-20 through KAN-23 roster controls", () => {
 
     render(<TeamPage />);
     await screen.findByRole("heading", { name: "Team & access" });
+    expect(screen.getByLabelText("Active-bid limit")).toHaveValue(17);
     await user.type(screen.getByLabelText("Full name"), "New Agent");
     await user.type(screen.getByLabelText("Email"), "new@example.com");
     await user.clear(screen.getByLabelText("Active-bid limit"));
@@ -298,6 +300,7 @@ describe("KAN-20 through KAN-23 roster controls", () => {
       active_bid_limit: 4,
       dollar_ceiling: 275000,
     });
+    expect(await screen.findByLabelText("Active-bid limit")).toHaveValue(17);
   });
 
   test("manager edits limits on the employee record and deactivates through audited PATCH calls", async () => {

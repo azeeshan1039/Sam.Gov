@@ -69,7 +69,7 @@ export default function GoalPaceChart({
       backgroundColor: "transparent",
       height: 280,
       spacing: [12, 18, 8, 12],
-      style: { fontFamily: '"Geist Mono", ui-monospace, monospace' },
+      style: { fontFamily: "var(--cf-body)" },
     },
     title: { text: chartDescription, floating: true, style: { display: "none" } },
     credits: { enabled: false },
@@ -82,7 +82,7 @@ export default function GoalPaceChart({
       labels: {
         autoRotation: [],
         formatter() { return tickLabels[this.pos] ?? ""; },
-        style: { color: "#64748B", fontSize: "11px", fontFamily: '"Geist Mono", ui-monospace, monospace' },
+        style: { color: "#64748B", fontSize: "11px", fontFamily: "var(--cf-body)" },
       },
       plotBands: day < days ? [{ from: day - 1, to: days - 1, color: "rgba(15,23,42,0.03)" }] : [],
       plotLines: day < days ? [{
@@ -98,13 +98,13 @@ export default function GoalPaceChart({
       gridLineColor: "#EEF2F7",
       min: 0,
       max: Math.max(goal ?? 0, forecast, submitted, 1),
-      labels: { style: { color: "#64748B", fontSize: "11px", fontFamily: '"Geist Mono", ui-monospace, monospace' } },
+      labels: { style: { color: "#64748B", fontSize: "11px", fontFamily: "var(--cf-body)" } },
     },
     tooltip: {
       shared: true,
       backgroundColor: "#FFFFFF",
       borderColor: "#E4E8EF",
-      style: { color: "#0B1220", fontFamily: "Geist, system-ui, sans-serif" },
+      style: { color: "#0B1220", fontFamily: "var(--cf-body)" },
     },
     plotOptions: {
       series: {

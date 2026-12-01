@@ -144,7 +144,7 @@ function renderValue(value: any, depth: number = 0): React.ReactNode {
   }
 
   if (typeof value === "number" || typeof value === "boolean") {
-    return <span className="font-mono text-foreground">{String(value)}</span>;
+    return <span className="tabular-nums text-foreground">{String(value)}</span>;
   }
 
   if (Array.isArray(value)) {
@@ -222,7 +222,7 @@ function renderProductLineItems(items: any): React.ReactNode {
               <span className="text-xs font-medium text-muted-foreground">
                 Product {idx + 1}
               </span>
-              <span className="min-w-0 font-mono text-sm font-semibold text-primary [overflow-wrap:anywhere]">
+              <span className="min-w-0 tabular-nums text-sm font-semibold text-primary [overflow-wrap:anywhere]">
                 {String(partNo)}
               </span>
               {item?.brand && (
@@ -287,7 +287,7 @@ function renderProductLineItems(items: any): React.ReactNode {
               {item?.line_item_number && (
                 <div>
                   <span className="font-medium">Line Item:</span>{" "}
-                  <span className="font-mono">{String(item.line_item_number)}</span>
+                  <span className="tabular-nums">{String(item.line_item_number)}</span>
                 </div>
               )}
               {item?.unit_price && (
@@ -947,7 +947,7 @@ export default function BidSummaryPage() {
             {summary.id && (
               <div>
                 <span className="text-muted-foreground">Notice ID:</span>
-                <span className="ml-2 font-mono">{summary.id}</span>
+                <span className="ml-2 tabular-nums">{summary.id}</span>
               </div>
             )}
             {summary.agency && (

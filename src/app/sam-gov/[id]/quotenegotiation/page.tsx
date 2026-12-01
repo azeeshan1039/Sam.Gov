@@ -1267,7 +1267,7 @@ Procurement Team`
                 </div>
                 <div>
                   <Label className="text-sm text-muted-foreground">Notice ID</Label>
-                  <p className="text-sm font-mono">{opportunity.id}</p>
+                  <p className="text-sm tabular-nums">{opportunity.id}</p>
                 </div>
                 <div>
                   <Label className="text-sm text-muted-foreground">Department</Label>
@@ -1683,7 +1683,7 @@ Procurement Team`
                             setInitialMessages(newMessages);
                           }}
                           rows={16}
-                          className="mt-2 font-mono text-sm"
+                          className="mt-2 tabular-nums text-sm"
                           placeholder="Edit your message here..."
                           disabled={initialMessages[currentInitialIndex].sent}
                         />

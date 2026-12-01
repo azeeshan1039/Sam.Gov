@@ -15,7 +15,7 @@ export default function WeeklyBars({
       backgroundColor: "transparent",
       height: 240,
       spacing: [12, 8, 8, 8],
-      style: { fontFamily: '"Geist Mono", ui-monospace, monospace' },
+      style: { fontFamily: "var(--cf-body)" },
     },
     title: { text: `Bids per week: ${weeks.map((week) => `${week.label} ${week.count}`).join(", ")}; weekly goal ${goal}.`, floating: true, style: { display: "none" } },
     credits: { enabled: false },
@@ -25,7 +25,7 @@ export default function WeeklyBars({
       lineColor: "#CDD5E1",
       tickColor: "transparent",
       labels: {
-        style: { color: "#64748B", fontSize: "11px", fontFamily: '"Geist Mono", ui-monospace, monospace' },
+        style: { color: "#64748B", fontSize: "11px", fontFamily: "var(--cf-body)" },
       },
     },
     yAxis: {
@@ -34,7 +34,7 @@ export default function WeeklyBars({
       min: 0,
       max: Math.max(goal + 1, ...weeks.map((week) => week.count), 1),
       tickInterval: 2,
-      labels: { style: { color: "#64748B", fontSize: "11px", fontFamily: '"Geist Mono", ui-monospace, monospace' } },
+      labels: { style: { color: "#64748B", fontSize: "11px", fontFamily: "var(--cf-body)" } },
       plotLines: [{
         value: goal,
         color: "#94A3B8",
@@ -46,7 +46,7 @@ export default function WeeklyBars({
           align: "right",
           x: -4,
           y: -6,
-          style: { color: "#475569", fontSize: "11px", fontFamily: '"Geist Mono", monospace' },
+          style: { color: "#475569", fontSize: "11px", fontFamily: "var(--cf-body)" },
         },
       }],
     },
@@ -59,7 +59,7 @@ export default function WeeklyBars({
         groupPadding: 0.22,
         dataLabels: {
           enabled: true,
-          style: { fontFamily: '"Space Grotesk", sans-serif', fontWeight: "500", fontSize: "14px", color: "#0B1220", textOutline: "none" },
+          style: { fontFamily: "var(--cf-body)", fontWeight: "500", fontSize: "14px", color: "#0B1220", textOutline: "none" },
         },
       },
       series: { animation: false },

@@ -81,7 +81,7 @@ export function ChipInput({
               variant="secondary"
               className="gap-1 pr-1"
             >
-              <span className="font-mono text-[11px]">{v}</span>
+              <span className="tabular-nums text-[11px]">{v}</span>
               <button
                 type="button"
                 onClick={() => remove(i)}
