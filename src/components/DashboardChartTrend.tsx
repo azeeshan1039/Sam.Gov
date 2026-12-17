@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import Highcharts from "highcharts";
+import Highcharts from "@/lib/highcharts";
 
 const HighchartsReact = dynamic(
   () => import("highcharts-react-official").then((mod) => mod.default),

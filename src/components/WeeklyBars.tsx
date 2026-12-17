@@ -1,6 +1,6 @@
 "use client";
 
-import Highcharts from "highcharts";
+import Highcharts from "@/lib/highcharts";
 import HighchartsReact from "highcharts-react-official";
 
 export default function WeeklyBars({

@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import Highcharts from "highcharts";
+import Highcharts from "@/lib/highcharts";
 import { Trophy } from "lucide-react";
 import {
   portalColor,

@@ -1,6 +1,6 @@
 "use client";
 
-import Highcharts from "highcharts";
+import Highcharts from "@/lib/highcharts";
 import HighchartsReact from "highcharts-react-official";
 import { dateOnly } from "@/lib/eastern-date";
 import type { dashboardReportingRange } from "@/lib/dashboard-reporting";

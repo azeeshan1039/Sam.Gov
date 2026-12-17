@@ -1,14 +1,8 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import Highcharts from "highcharts";
-import HighchartsAccessibility from "highcharts/modules/accessibility";
+import Highcharts from "@/lib/highcharts";
 import { formatMoney } from "@/lib/pipeline";
-
-// Gives each chart SVG an accessible name and a screen-reader data table.
-if (typeof window !== "undefined" && typeof HighchartsAccessibility === "function") {
-  HighchartsAccessibility(Highcharts);
-}
 
 const HighchartsReact = dynamic(
   () => import("highcharts-react-official").then((mod) => mod.default),
