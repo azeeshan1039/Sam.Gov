@@ -116,7 +116,7 @@ function OpportunityCatalog() {
   const [page, setPage] = useState(1);
   const [saved, setSaved] = useState<SavedSearch[]>([]);
   const [storageKey, setStorageKey] = useState("");
-  const [sort, setSort] = useState<"closing" | "posted" | "fit">("closing");
+  const [sort, setSort] = useState<"closing" | "posted" | "fit">("posted");
   const [suggestionResult, setSuggestionResult] = useState<SuggestionResult | null>(null);
   const suggestions = suggestionResult?.suggestions ?? [];
   const [suggesting, setSuggesting] = useState(false);
@@ -125,14 +125,14 @@ function OpportunityCatalog() {
   useEffect(() => {
     setTab(requestedView === "all" ? "all" : "unclaimed");
     setPage(1);
-    setSort("closing");
+    setSort("posted");
   }, [requestedView]);
 
   const catalogRequest = useRef<AbortController | null>(null);
   const suggestionRequest = useRef<AbortController | null>(null);
   useEffect(() => () => suggestionRequest.current?.abort(), []);
   const [checkingAvailability, setCheckingAvailability] = useState(false);
-  const load = useCallback(async () => {
+  const load = useCallback(async (refresh = false) => {
     catalogRequest.current?.abort();
     const controller = new AbortController();
     catalogRequest.current = controller;
@@ -142,7 +142,7 @@ function OpportunityCatalog() {
     setAvailability({});
     setError(null);
     try {
-      const res = await fetch("/api/sam-gov", { cache: "no-store", signal: controller.signal });
+      const res = await fetch(refresh ? "/api/sam-gov?refresh=true" : "/api/sam-gov", { cache: "no-store", signal: controller.signal });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Unable to load SAM.gov opportunities.");
       const catalog = data as SamGovOpportunity[];
@@ -156,9 +156,11 @@ function OpportunityCatalog() {
         : source === "unavailable" ? "The SAM.gov catalog is temporarily unavailable."
         : source === "partial" ? "SAM.gov returned a partial set of notices." : null);
       setItems(catalog);
+      setLoading(false);
       const checked: Record<string, OpportunityAvailability> = {};
       const prioritized = [...catalog].sort((left, right) =>
         Number(opportunityDeadlinePassed(left.closingDate)) - Number(opportunityDeadlinePassed(right.closingDate)) ||
+        (right.postedDate || "").localeCompare(left.postedDate || "") ||
         (left.closingDate || "9999").localeCompare(right.closingDate || "9999"));
       let offset = 0;
       while (offset < prioritized.length) {
@@ -177,7 +179,11 @@ function OpportunityCatalog() {
           }),
         });
         const result = await availabilityResponse.json();
-        if (!availabilityResponse.ok) throw new Error(result.error || "Unable to check availability.");
+        if (!availabilityResponse.ok) {
+          setError("SAM.gov notices loaded, but some availability checks failed. Unverified notices cannot be picked up until their availability is checked.");
+          setTab((current) => current === "unclaimed" ? "all" : current);
+          return;
+        }
         for (const row of result.opportunities || []) checked[row.external_notice_id] = row;
         if (controller.signal.aborted) return;
         setAvailability({ ...checked });
@@ -188,8 +194,8 @@ function OpportunityCatalog() {
       setAvailability(checked);
     } catch (err) {
       if (controller.signal.aborted) return;
-      setAvailability({});
       setError(err instanceof Error ? err.message : "Unable to load opportunities.");
+      setTab((current) => current === "unclaimed" ? "all" : current);
     } finally {
       if (!controller.signal.aborted) {
         setLoading(false);
@@ -363,7 +369,7 @@ function OpportunityCatalog() {
               <h1 className="cf-h1">Opportunities</h1>
               <p className="cf-lead">Browse open solicitations from the SAM.gov catalog.</p>
             </div>
-            <button className="cf-btn cf-btn-secondary" type="button" onClick={load} disabled={loading}>
+            <button className="cf-btn cf-btn-secondary" type="button" onClick={() => void load(true)} disabled={loading || checkingAvailability}>
               <RefreshCw size={16} strokeWidth={1.75} />
               Refresh · <span className="cf-mono" style={{ fontSize: 12 }}>{minutesAgo == null ? "no refresh time" : `fetched ${minutesAgo} min ago`}</span>
             </button>
@@ -432,7 +438,7 @@ function OpportunityCatalog() {
               if (key === tab) return;
               setTab(key);
               setPage(1);
-              setSort(key === "suggested" ? "fit" : "closing");
+              setSort(key === "suggested" ? "fit" : "posted");
             }}>
               {label}{count ? <span className="cf-count" style={key === "unclaimed" ? { color: "#0E7490", background: "rgba(34,211,238,.1)" } : undefined}>{count}</span> : null}
             </button>
@@ -578,6 +584,7 @@ function OpportunityCatalog() {
                       <Link href={`/sam-gov/${encodeURIComponent(item.id)}`} style={{ font: "500 17px var(--cf-display)", color: "var(--cf-text)", textDecoration: "none" }}>{item.title || "Untitled"}</Link>
                       <div style={{ font: "400 12px var(--cf-mono)", color: "var(--cf-text-3)", letterSpacing: "0.02em" }}>{(item.solicitationNumber || item.id).toUpperCase()} · {(item.department || "—").toUpperCase()} · SAM.GOV</div>
                       <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                        {item.postedDate ? <span className="cf-tag">Posted {formatWhen(item.postedDate)}</span> : null}
                         {claimed ? <span className="cf-pill cf-pill-pool">{presentOpportunityAvailability(claim).label}</span> : (
                           <>
                             {item.ncode ? <span className="cf-tag">NAICS {item.ncode}{item.naicsDescription ? ` · ${item.naicsDescription}` : ""}</span> : null}

@@ -12,6 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { formatStatus, statusStyle, requesterQuery, type PipelineItem } from "@/lib/pipeline";
 import type { AwardTrackingItem } from "@/lib/awards";
 import { easternTodayUtc } from "@/lib/eastern-date";
+import { requestJson } from "@/lib/request-json";
 
 interface MyGoal {
   achieved: number;
@@ -73,6 +74,7 @@ export default function MyBidsPage() {
   const [awardById, setAwardById] = useState<Record<number, AwardTrackingItem>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [claimsUnavailable, setClaimsUnavailable] = useState(false);
   const [query, setQuery] = useState("");
   const [portal, setPortal] = useState("all");
   const [tab, setTab] = useState<"all" | "active" | "submitted" | "won" | "lost">("all");
@@ -95,57 +97,31 @@ export default function MyBidsPage() {
     if (!background) setLoading(true);
     try {
       const query = requesterQuery(user);
-      const [bidsRes, goalRes, claimsRes] = await Promise.all([
-        fetch(`/api/backend/pipeline/my-bids?${query}`, { cache: "no-store" }),
-        fetch(`/api/backend/stats/my-goal?${query}`, { cache: "no-store" }),
-        fetch("/api/backend/opportunities/mine", { cache: "no-store" }),
+      const read = (url: string) => requestJson(url, { cache: "no-store" });
+      await Promise.all([
+        read(`/api/backend/pipeline/my-bids?${query}`).then((data) => {
+          setItems(data.items || []);
+          setError(null);
+        }).catch((err) => {
+          console.error("[my-bids] load failed", err);
+          setError("Unable to refresh your bids. Please try again shortly.");
+        }).finally(() => setLoading(false)),
+        read(`/api/backend/stats/my-goal?${query}`).then((data) => {
+          setGoal({ achieved: Number(data.achieved || 0), monthly: Number(data.monthly || 0), left: Number(data.left || 0) });
+        }).catch((err) => console.error("[my-bids] goal load failed", err)),
+        read("/api/backend/opportunities/mine").then((data) => {
+          setActiveClaims((data.opportunities || []).filter((claim: ActiveClaim) => claim.state === "assigned"));
+          setClaimsUnavailable(false);
+        }).catch((err) => {
+          console.error("[my-bids] active claims load failed", err);
+          setClaimsUnavailable(true);
+        }),
+        read(`/api/backend/pipeline/award-tracking?${query}`).then((data) => {
+          const awardItems = (data.items || []) as AwardTrackingItem[];
+          setAwardDue(awardItems.filter((item) => item.checkpoint_state === "due" || item.checkpoint_state === "flagged" || item.current_checkpoint?.state === "due"));
+          setAwardById(Object.fromEntries(awardItems.map((item) => [item.id, item])));
+        }).catch((err) => console.error("[my-bids] award checks load failed", err)),
       ]);
-      const bidsData = await bidsRes.json().catch(() => ({}));
-      const goalData = await goalRes.json().catch(() => ({}));
-      const claimsData = await claimsRes.json().catch(() => ({}));
-      if (!bidsRes.ok) {
-        console.error("[my-bids] load failed", { status: bidsRes.status, body: bidsData });
-        throw new Error(bidsData.error || `Failed to load bids (${bidsRes.status})`);
-      }
-      setError(null);
-      setItems(bidsData.items || []);
-      if (claimsRes.ok) {
-        setActiveClaims(
-          (claimsData.opportunities || []).filter(
-            (claim: ActiveClaim) => claim.state === "assigned"
-          )
-        );
-      } else {
-        console.error("[my-bids] active claims load failed", {
-          status: claimsRes.status,
-          body: claimsData,
-        });
-        setActiveClaims([]);
-      }
-      if (goalRes.ok) {
-        setGoal({
-          achieved: Number(goalData.achieved || 0),
-          monthly: Number(goalData.monthly || 0),
-          left: Number(goalData.left || 0),
-        });
-      } else {
-        console.error("[my-bids] goal load failed", { status: goalRes.status, body: goalData });
-        setGoal(null);
-      }
-      try {
-        const awardRes = await fetch(`/api/backend/pipeline/award-tracking?${query}`, { cache: "no-store" });
-        const awardData = await awardRes.json().catch(() => ({}));
-        const awardItems = (awardRes.ok ? awardData.items || [] : []) as AwardTrackingItem[];
-        setAwardDue(awardItems.filter((item) => item.checkpoint_state === "due" || item.checkpoint_state === "flagged" || item.current_checkpoint?.state === "due"));
-        setAwardById(Object.fromEntries(awardItems.map((item) => [item.id, item])));
-      } catch (awardErr) {
-        console.error("[my-bids] award checks load failed", awardErr);
-        setAwardDue([]);
-        setAwardById({});
-      }
-    } catch (err) {
-      console.error("[my-bids] page error", err);
-      if (!background) setError(err instanceof Error ? err.message : "Failed to load bids");
     } finally {
       loadingRef.current = false;
       if (!background) setLoading(false);
@@ -237,6 +213,7 @@ export default function MyBidsPage() {
         </p>
       )}
         <MyBidsAlerts />
+        {claimsUnavailable && <p role="status" className="cf-banner cf-banner-warn">Some recently picked-up opportunities could not be refreshed. Your saved bids are still available.</p>}
         {error && (
           <div role="alert" style={{ border: "1px solid rgba(251,113,133,.45)", background: "rgba(251,113,133,.1)", color: "#BE123C", borderRadius: 12, padding: "12px 16px" }}>
             {error}
@@ -320,6 +297,7 @@ export default function MyBidsPage() {
                       <div><span className="cf-lbl">{waiting ? "Bid price" : "Est. value"}</span><b className="cf-mono">{wholeMoney(price)}</b></div>
                       <div><span className="cf-lbl">{waiting ? "Approver" : "Next step"}</span><b>{waiting ? item.approved_by_name || "—" : item.internal_status === "Approved for Submission" ? "Submit on portal" : "Add supplier quote"}</b></div>
                     </div>
+                    <span className="cf-link">{waiting ? "View bid" : "Continue bid"}</span>
                   </Link>
                 );
               })}
@@ -338,6 +316,7 @@ export default function MyBidsPage() {
                       <div><span className="cf-lbl">Next step</span><b>Add supplier quote</b></div>
                     </div>
                     {claim.stale ? <span className="cf-chip">Stale</span> : null}
+                    <span className="cf-link">Continue bid</span>
                   </Link>
                 );
               })}

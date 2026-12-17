@@ -7,6 +7,7 @@ import { tmpdir } from 'os';
 // Define the cache file path relative to the src directory
 const CACHE_FILE_PATH = path.join(process.cwd(), 'src', 'data', '.sam_gov_cache.json');
 const CACHE_DURATION_MS = 4 * 60 * 60 * 1000; // 4 hours
+const MANUAL_REFRESH_MIN_AGE_MS = 15 * 60 * 1000;
 
 interface SamGovCache {
   data: SamGovOpportunity[];
@@ -83,7 +84,8 @@ export async function getSamGovCatalog(searchCriteria: Record<string, any>): Pro
     source,
     issue,
   });
-  if (cached && Date.now() - cached.lastFetched < CACHE_DURATION_MS) return result(cached, 'cache');
+  const maxAge = searchCriteria.refresh === 'true' ? MANUAL_REFRESH_MIN_AGE_MS : CACHE_DURATION_MS;
+  if (cached && Date.now() - cached.lastFetched < maxAge) return result(cached, 'cache');
   const fallback = (issue: SamGovCatalog['issue']) => result(cached, cached ? 'stale' : 'unavailable', issue);
   const apiKey = process.env.SAM_GOV_API_KEY?.trim() || process.env.NEXT_PUBLIC_SAM_GOV_API_KEY?.trim();
   if (!apiKey) return fallback('missing_key');
@@ -97,7 +99,7 @@ export async function getSamGovCatalog(searchCriteria: Record<string, any>): Pro
       limit: String(limit), offset: String(offset),
     });
     try {
-      const response = await fetch('https://api.sam.gov/opportunities/v2/search?' + params, { cache: 'no-store' });
+      const response = await fetch('https://api.sam.gov/opportunities/v2/search?' + params, { cache: 'no-store', signal: AbortSignal.timeout(12_000) });
       if (!response.ok) {
         console.warn('SAM.gov search failed with HTTP', response.status);
         issue = response.status === 429 ? 'rate_limited' : 'upstream_error';

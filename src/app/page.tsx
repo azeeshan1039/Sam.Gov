@@ -12,6 +12,7 @@ import type { AwardTrackingItem, AwardTrackingSummary } from "@/lib/awards";
 import { easternReportingRange, easternTodayUtc, formatUtcDateRange } from "@/lib/eastern-date";
 import { DASHBOARD_PERIOD_LABELS, dashboardQuarters, dashboardReportingRange, easternSubmissionDay, type DashboardPeriod } from "@/lib/dashboard-reporting";
 import { isProductRfq } from "@/lib/ai-suggestion-prefilter";
+import { requestJson } from "@/lib/request-json";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 const GoalPaceChart = dynamic(() => import("@/components/GoalPaceChart"), {
@@ -206,17 +207,12 @@ export default function DashboardPage() {
     if (!authChecked || userId === null || companyId === null) return;
 
     const fetchStats = async () => {
+      const read = (url: string) => requestJson(url, { cache: "no-store" });
+      const summary = read(`/api/sam-gov/dashboard-stats?company_id=${companyId}&requester_user_id=${userId}`)
+        .then((data) => setStats(data.stats))
+        .catch((err) => console.error("Failed to fetch dashboard stats:", err))
+        .finally(() => { if (role !== "admin") setLoading(false); });
       try {
-        const res = await fetch(
-          `/api/sam-gov/dashboard-stats?company_id=${companyId}&requester_user_id=${userId}`,
-          {
-          cache: 'no-store',
-          }
-        );
-        if (res.ok) {
-          const data = await res.json();
-          setStats(data.stats);
-        }
         if (role === 'admin') {
           const now = easternTodayUtc();
           const statsQuery = new URLSearchParams({
@@ -225,59 +221,21 @@ export default function DashboardPage() {
             year: String(now.getUTCFullYear()),
             month: String(now.getUTCMonth() + 1),
           });
-          const [flagsResponse, staleResponse, teamResponse, activityResponse, pulseResponse, statsResponse] = await Promise.all([
-            fetch('/api/backend/opportunities/duplicates', { cache: 'no-store' }),
-            fetch('/api/backend/opportunities/stale', { cache: 'no-store' }),
-            fetch('/api/backend/auth/team', { cache: 'no-store' }),
-            fetch('/api/backend/pipeline/activity?limit=20&offset=0', { cache: 'no-store' }),
-            fetch('/api/backend/pipeline/dashboard-pulse', { cache: 'no-store' }),
-            Promise.resolve().then(() => fetch(`/api/backend/stats?${statsQuery.toString()}`, { cache: 'no-store' })).catch(() => null),
-          ]);
-          if (flagsResponse.ok) {
-            const flagsData = await flagsResponse.json();
-            setDuplicateFlags(flagsData.incidents || []);
-          }
-          if (staleResponse.ok) {
-            const staleData = await staleResponse.json();
-            setStaleFlags(staleData.bids || []);
-          }
-          if (teamResponse.ok) {
-            const teamData = await teamResponse.json();
-            setRosterRules((teamData.members || []).filter((member: { role: string }) => member.role === 'agent'));
-          }
-          if (activityResponse.ok) {
-            const activityData = await activityResponse.json();
-            setStatusActivity(activityData.items || []);
-          }
-          if (pulseResponse.ok) {
-            const pulseData = await pulseResponse.json();
-            setPeriods(pulseData.periods || []);
-          }
-          if (statsResponse?.ok) {
-            const statsData = await statsResponse.json();
-            setCompanyStats(statsData);
-          }
-          // 90-day award flags (KAN-68) load on their own so a failure never hides the other flags.
-          try {
-            const awardFlagsResponse = await fetch('/api/backend/pipeline/award-flags', { cache: 'no-store' });
-            if (awardFlagsResponse.ok) {
-              const awardFlagsData = await awardFlagsResponse.json();
-              setAwardFlags(awardFlagsData.flags || []);
-            }
-          } catch (err) {
-            console.error("Failed to fetch award flags:", err);
-          }
-          try {
-            const pipelineResponse = await fetch(`/api/backend/pipeline?company_id=${companyId}&requester_user_id=${userId}`, { cache: "no-store" });
-            if (pipelineResponse.ok) {
-              const pipelineData = await pipelineResponse.json();
-              setPipelineItems(pipelineData.items || []);
+          await Promise.allSettled([
+            summary,
+            read('/api/backend/opportunities/duplicates').then((data) => setDuplicateFlags(data.incidents || [])),
+            read('/api/backend/opportunities/stale').then((data) => setStaleFlags(data.bids || [])),
+            read('/api/backend/auth/team').then((data) => setRosterRules((data.members || []).filter((member: { role: string }) => member.role === 'agent'))),
+            read('/api/backend/pipeline/activity?limit=20&offset=0').then((data) => setStatusActivity(data.items || [])),
+            read('/api/backend/pipeline/dashboard-pulse').then((data) => setPeriods(data.periods || [])),
+            read(`/api/backend/stats?${statsQuery.toString()}`).then(setCompanyStats),
+            read('/api/backend/pipeline/award-flags').then((data) => setAwardFlags(data.flags || [])),
+            read(`/api/backend/pipeline?company_id=${companyId}&requester_user_id=${userId}`).then((data) => {
+              setPipelineItems(data.items || []);
               setPipelineAvailable(true);
-            }
-          } catch (err) {
-            console.error("Failed to fetch pipeline:", err);
-          }
-        }
+            }).finally(() => setLoading(false)),
+          ]);
+        } else await summary;
       } catch (err) {
         console.error("Failed to fetch dashboard stats:", err);
       } finally {
@@ -296,35 +254,24 @@ export default function DashboardPage() {
     });
     const loadAgent = async () => {
       try {
-        const [goalRes, claimsRes, bidsRes, awardsRes] = await Promise.all([
-          fetch(`/api/backend/stats/my-goal?${query}`, { cache: "no-store" }),
-          fetch("/api/backend/opportunities/mine", { cache: "no-store" }),
-          fetch(`/api/backend/pipeline/my-bids?${query}`, { cache: "no-store" }),
-          fetch(`/api/backend/pipeline/award-tracking?${query}`, { cache: "no-store" }),
+        const read = (url: string) => requestJson(url, { cache: "no-store" });
+        const sections = Promise.allSettled([
+          read(`/api/backend/stats/my-goal?${query}`).then((data) => {
+            if (!cancelled) setMyGoal({ achieved: Number(data.achieved || 0), monthly: Number(data.monthly || 0), left: Number(data.left || 0) });
+          }),
+          read("/api/backend/opportunities/mine").then((data) => {
+            if (!cancelled) setMyClaims((data.opportunities || []).filter((claim: { state: string }) => claim.state === "assigned"));
+          }),
+          read(`/api/backend/pipeline/my-bids?${query}`).then((data) => {
+            if (!cancelled) setMyBidItems(data.items || []);
+          }),
+          read(`/api/backend/pipeline/award-tracking?${query}`).then((data) => {
+            if (cancelled) return;
+            const items = (data.items || []) as AwardTrackingItem[];
+            setAwardDue(items.filter((item) => item.checkpoint_state === "due" || item.checkpoint_state === "flagged" || item.current_checkpoint?.state === "due"));
+            setAwardSummary(data.summary || null);
+          }),
         ]);
-        if (cancelled) return;
-        if (goalRes.ok) {
-          const goalData = await goalRes.json();
-          setMyGoal({
-            achieved: Number(goalData.achieved || 0),
-            monthly: Number(goalData.monthly || 0),
-            left: Number(goalData.left || 0),
-          });
-        }
-        if (claimsRes.ok) {
-          const claimsData = await claimsRes.json();
-          setMyClaims((claimsData.opportunities || []).filter((claim: { state: string }) => claim.state === "assigned"));
-        }
-        if (bidsRes.ok) {
-          const bidsData = await bidsRes.json();
-          setMyBidItems(bidsData.items || []);
-        }
-        if (awardsRes.ok) {
-          const awardsData = await awardsRes.json();
-          const items = (awardsData.items || []) as AwardTrackingItem[];
-          setAwardDue(items.filter((item) => item.checkpoint_state === "due" || item.checkpoint_state === "flagged" || item.current_checkpoint?.state === "due"));
-          setAwardSummary(awardsData.summary || null);
-        }
         try {
           const catalogRes = await fetch("/api/sam-gov", { cache: "no-store" });
           if (catalogRes.ok && !cancelled) {
@@ -345,6 +292,7 @@ export default function DashboardPage() {
         } catch (suggestErr) {
           console.error("Failed to fetch suggestions:", suggestErr);
         }
+        await sections;
       } catch (err) {
         console.error("Failed to fetch agent dashboard:", err);
       }
@@ -479,7 +427,7 @@ export default function DashboardPage() {
                       </div>
                       <div className="cf-kv"><span className="cf-lbl">Response due</span><b style={due.urgent ? { color: "#BE123C" } : undefined}>{due.text}</b></div>
                       <div className="cf-kv"><span className="cf-lbl">{waiting ? "Bid price" : "Est. value"}</span><b className="cf-mono">{price == null ? "—" : formatMoney(price)}</b></div>
-                      <Link className={`cf-btn ${waiting ? "cf-btn-secondary" : "cf-btn-primary"}`} href={`/bids/${item.id}`}>{waiting ? "View" : "Continue"}</Link>
+                      <Link className={`cf-btn ${waiting ? "cf-btn-secondary" : "cf-btn-primary"}`} href={`/bids/${item.id}`}>{waiting ? "View bid" : "Continue bid"}</Link>
                     </div>
                   );
                 }) : myClaims.map((claim) => {

@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import DashboardPage from "@/app/page";
@@ -224,6 +224,31 @@ describe("KAN-18, KAN-19, and KAN-22 dashboard views", () => {
 });
 
 describe("KAN-19 active personal work", () => {
+  test("renders an imported active bid without waiting for claims or award tracking", async () => {
+    mockedGetStoredUser.mockReturnValue(agent);
+    let finishClaims!: (value: Response) => void;
+    let finishAwards!: (value: Response) => void;
+    const claims = new Promise<Response>((resolve) => { finishClaims = resolve; });
+    const awards = new Promise<Response>((resolve) => { finishAwards = resolve; });
+    global.fetch = jest.fn((input: RequestInfo | URL) => {
+      const url = urlOf(input);
+      if (url.includes("pipeline/my-bids")) return response({ items: [{ id: 10282, bid_id: "SOL-10282", title: "Imported active bid", internal_status: "Finding Supplier", session_id: null, tracked_opportunity_id: 10266 }] });
+      if (url.includes("stats/my-goal")) return response({ achieved: 0, monthly: 5, left: 5 });
+      if (url.includes("opportunities/mine")) return claims;
+      if (url.includes("award-tracking")) return awards;
+      throw new Error(`Unexpected request: ${url}`);
+    }) as jest.Mock;
+    render(<MyBidsPage />);
+    try {
+      expect(await screen.findByRole("link", { name: /Imported active bid.*Continue bid/ })).toHaveAttribute("href", "/bids/10282");
+    } finally {
+      await act(async () => {
+        finishClaims(await response({ opportunities: [] }));
+        finishAwards(await response({ items: [] }));
+      });
+    }
+  });
+
   test("My Bids displays picked-up work before a pipeline negotiation exists", async () => {
     mockedGetStoredUser.mockReturnValue(agent);
     global.fetch = jest.fn((input: RequestInfo | URL) => {
@@ -421,6 +446,21 @@ describe("KAN-40 manager duplicate resolution", () => {
 });
 
 describe("KAN-26 unclaimed SAM.gov pool", () => {
+  test("shows fresh notices without allowing unverified pickup if availability fails", async () => {
+    mockedGetStoredUser.mockReturnValue(agent);
+    global.fetch = jest.fn((input: RequestInfo | URL) => {
+      const url = urlOf(input);
+      if (url === "/api/sam-gov") return response([{ id: "FRESH-1", title: "Fresh SAM notice", solicitationNumber: "FRESH-1", postedDate: "2026-12-17", closingDate: "2099-01-01" }]);
+      if (url.includes("opportunities/availability")) return response({ error: "Timed out" }, 504);
+      throw new Error(`Unexpected request: ${url}`);
+    }) as jest.Mock;
+    render(<OpportunitiesPage />);
+    expect(await screen.findByText("Fresh SAM notice")).toBeInTheDocument();
+    expect(screen.getByText(/some availability checks failed/)).toBeInTheDocument();
+    expect(screen.getByText("Availability unknown")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Pick up" })).not.toBeInTheDocument();
+  });
+
   test("renders only opportunities confirmed available by the batched ownership overlay", async () => {
     mockedGetStoredUser.mockReturnValue(agent);
     const availabilityBody: { include_niche?: boolean; opportunities: Array<{ external_notice_id: string; ncode?: string }> } = { opportunities: [] };
