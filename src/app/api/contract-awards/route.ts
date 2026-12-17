@@ -15,6 +15,8 @@ function mapErrorStatus(code: ContractAwardsError["code"]): number {
       return 429;
     case "BAD_REQUEST":
       return 400;
+    case "TIMEOUT":
+      return 504;
     default:
       return 502;
   }

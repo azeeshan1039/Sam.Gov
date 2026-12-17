@@ -120,4 +120,18 @@ describe("contract-awards service (characterisation)", () => {
     expect(rows).toHaveLength(250);
     expect(offsets).toEqual(["0", "100", "200"]);
   });
+
+  test("bounds slow upstream searches and suggests narrower filters", async () => {
+    jest.useFakeTimers();
+    try {
+      global.fetch = jest.fn((_url, init) => new Promise((_resolve, reject) => {
+        init.signal.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
+      })) as unknown as typeof fetch;
+      const result = expect(fetchPage(EMPTY_FILTERS, 10, 0)).rejects.toMatchObject({ code: "TIMEOUT", status: 504 });
+      await jest.advanceTimersByTimeAsync(18_000);
+      await result;
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 });

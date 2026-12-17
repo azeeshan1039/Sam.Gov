@@ -18,7 +18,7 @@ const PAGE_SIZE = 100;
 const SYNC_HARD_CAP = 400_000;
 
 export class ContractAwardsError extends Error {
-  code: "AUTH" | "RATE_LIMIT" | "BAD_REQUEST" | "UPSTREAM" | "MISSING_KEY";
+  code: "AUTH" | "RATE_LIMIT" | "BAD_REQUEST" | "UPSTREAM" | "MISSING_KEY" | "TIMEOUT";
   status?: number;
   constructor(code: ContractAwardsError["code"], message: string, status?: number) {
     super(message);
@@ -134,40 +134,34 @@ function getApiKey(): string {
 }
 
 async function callUpstream(url: string): Promise<any> {
-  let res: Response;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 18_000);
   try {
-    res = await fetch(url, { cache: "no-store" });
-  } catch (err: any) {
-    throw new ContractAwardsError("UPSTREAM", `Network error contacting GSA: ${err?.message || err}`);
+    const res = await fetch(url, { cache: "no-store", signal: controller.signal });
+    if (res.status === 204) return { opportunitiesData: [], totalRecords: 0 };
+    if (res.status === 401 || res.status === 403) {
+      throw new ContractAwardsError("AUTH", "SAM.gov API key invalid, missing, or unauthorized.", res.status);
+    }
+    if (res.status === 429) {
+      throw new ContractAwardsError("RATE_LIMIT", "GSA daily quota exceeded. Try again tomorrow or upgrade the API key role.", 429);
+    }
+    if (res.status === 400) {
+      const body = await res.text();
+      throw new ContractAwardsError("BAD_REQUEST", `GSA rejected the query: ${body.slice(0, 300)}`, 400);
+    }
+    if (!res.ok) {
+      throw new ContractAwardsError("UPSTREAM", `GSA returned ${res.status}. Please try again.`, res.status);
+    }
+    return await res.json();
+  } catch (err) {
+    if (controller.signal.aborted) {
+      throw new ContractAwardsError("TIMEOUT", "SAM.gov award search took too long. Narrow the date signed range or other filters and try again.", 504);
+    }
+    if (err instanceof ContractAwardsError) throw err;
+    throw new ContractAwardsError("UPSTREAM", "Network error contacting GSA. Please try again.");
+  } finally {
+    clearTimeout(timeout);
   }
-  if (res.status === 204) return { opportunitiesData: [], totalRecords: 0 };
-  if (res.status === 401 || res.status === 403) {
-    throw new ContractAwardsError("AUTH", "SAM.gov API key invalid, missing, or unauthorized.", res.status);
-  }
-  if (res.status === 429) {
-    throw new ContractAwardsError(
-      "RATE_LIMIT",
-      "GSA daily quota exceeded. Try again tomorrow or upgrade the API key role.",
-      429
-    );
-  }
-  if (res.status === 400) {
-    const body = await res.text();
-    throw new ContractAwardsError(
-      "BAD_REQUEST",
-      `GSA rejected the query: ${body.slice(0, 300)}`,
-      400
-    );
-  }
-  if (!res.ok) {
-    const body = await res.text();
-    throw new ContractAwardsError(
-      "UPSTREAM",
-      `GSA returned ${res.status}: ${body.slice(0, 200)}`,
-      res.status
-    );
-  }
-  return res.json();
 }
 
 export async function fetchPage(
